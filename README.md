@@ -36,13 +36,26 @@ It empowers legal teams to audit commercial agreements, generate proposed contra
 
 ## 🧠 System Architecture & Workflow
 
-JurisCore separates non-deterministic AI inference from deterministic statutory verification rules:
+JurisCore separates non-deterministic AI inference from deterministic statutory & playbook verification, backed by multi-tenant RBAC and persisted collaboration:
 
 ```mermaid
-flowchart TD
-    subgraph Intake["Document Ingestion"]
-        Doc[Commercial Agreement / PDF / DOCX] --> Extractor[Structured Clause Parser]
-    end
+flowchart LR
+    UI["React 18 + TypeScript Workspace\n(Cases, Persisted Chat, Issues & Diffs, PDF/Original View, SharedView)"] --> API["FastAPI Gateway + RBAC & Tenant Guard\n(PBKDF2-SHA256 + JWT, require_matter_access)"]
+    API --> DB["SQLAlchemy 2.0 Async + Alembic\n(SQLite WAL / PostgreSQL)"]
+    API --> Bus["Tenant-Filtered SSE Event Bus\n(/api/events/stream)"]
+    API --> Agents["Supervised 7-Agent Pipeline\n(Intake, Extraction, Research, Compliance, Verifier, Redline, Escalation)"]
+    Ingestion["Artifact-Agnostic Parser\n(PDF, DOCX, CSV, JSON, HTML, Images + Tesseract OCR / Vision LLM)"] --> API
+    Agents --> Verify["Deterministic Verifier & Deduplicator\n(Playbook > Statute/Schema > AI)"]
+    Verify --> DB
+    Verify --> Bus
+    API --> Export["OOXML Track-Changes (.docx) & External Share Links\n(Internal Notes Stripped on External Exports)"]
+```
+
+### Key Production Capabilities
+- **Artifact-Agnostic Ingestion:** Parses PDFs, Word (`.docx`), CSV, JSON, HTML, emails, and images/screenshots (Tesseract OCR + Vision LLM fallback) with safe inline PDF/image serving (`X-Content-Type-Options: nosniff`).
+- **Deterministic Trust & Deduplication:** `deduplicate_findings()` merges overlapping findings on `(document, clause, topic)` with strict precedence (`Playbook > Deterministic/Schema > AI`), while counsel can edit redlines inline, revert decisions (`Undo`), and inspect word-level diffs.
+- **Persisted Multi-Thread Chat & Streaming:** Named chat threads per case (`ChatThreadDB`, `ChatMessageDB`) with token-by-token streaming, `AbortController` stop support, and clickable clause citations.
+- **Multiplayer & Workspace Isolation:** Organizations (`OrganizationDB`), per-case RBAC (`OWNER | PARTNER | COUNSEL | REVIEWER | VIEWER`), `Internal Only` vs. `External` threaded comments, finding ownership assignments, live SSE sync, and revocable read-only share links (`/?share=<token>`).
 
     subgraph DualAudit["Dual-Engine Legal Audit Pipeline"]
         Extractor --> DeterministicEngine[Deterministic Rules Engine]
